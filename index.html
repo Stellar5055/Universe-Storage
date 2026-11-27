@@ -1,0 +1,349 @@
+<html>
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cosmic Storage - Dynamic Expanding Universe</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-950 text-slate-100 min-h-screen flex flex-col items-center justify-center p-6">
+  
+  <main class="max-w-xl w-full bg-gray-900 border border-gray-800 rounded-2xl p-6 shadow-2xl">
+    <header class="text-center mb-6">
+      <p class="text-gray-400 text-sm mt-1">The Storage of the Universe</p>
+      <p class="text-xs text-gray-500 mt-1">The bigger your file, the larger and more complex your universe grows!</p>
+ </header>
+ 
+ <section class="mb-6 bg-gray-950 p-5 rounded-xl border border-gray-800">
+  <h2 class="text-md font-semibold text-gray-200 mb-3">1.File → Expanding Universe SVG </h2>
+
+  <label class="block text-xs text-gray-400 mb-1">Select File (Any Size): </label>
+  <input type="file" id="fileInput" class="block w-full text-xs text-gray-400 file:mr-4 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-indigo-600 file:text-white hover:file:bg-indigo-500 cursor-pointer mb-3"/>
+
+  <label class="block text-xs text-gray-400 mb-1">Encryption Password (Optional):</label>
+  <input type="password" id="encryptPassword" placeholder="" class="w-full bg-gray-900 border border-gray-800 rounded-lg px-3 py-2 text-xs text-gray-200 focus:border-indigo-500 mb-4"/>
+
+  <button id="encodeBtn" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-2.5 px-4 rounded-lg text-sm transition-all shadow-lg">
+    Generate Expanding Universe SVG
+  </button>
+
+  <div id="encodeResult" class="hidden mt-4 p-4 bg-gray-900 rounded-lg text-xs font-mono space-y-2 border border-gray-800">
+    <p class="text-emerald-400 font-bold" id="tierMessage">✨ Universe Expaned Successfully!</p>
+    <p>Orginal SHA-256: <span id="origHash" class="text-indigo-300 break-all"></span></p>
+    <div id="svgPreview" class="w-full h-48 bg-black rounded-lg border border-gray-800 flex items-center justify-center overflow-hidden my-2"></div>
+    <a id="downloadSvg" class="inline-block mt-2 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2 px-4 rounded text-center w-full text-xs">Download Universe (.svg)</a>
+
+  </div>
+ </section>
+
+ <section class="bg-gray-950 p-5 rounded-xl border border-gray-800">
+  <h2 class="text-md font-semibold text-gray-200 mb-3">2. Universe SVG → File</h2>
+
+  <label class="block text-xs text-gray-400 mb-1">Select Universe SVG:</label>
+  <input type="file" id="svgInput" accept=".svg" class="block w-full text-xs text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-gray-800 file:text-white hover:file:bg-gray-700 cursor-pointer mb-3">
+
+  <label class="block text-xs text-gray-400 mb-1">Decryption Password (if locked):</label>
+  <input type="password" id="decryptPassword" placeholder="Enter password if encrypted" class="w-full bg-gray-900 border border-gray-800 rounded-lg px-3 py-2 text-xs text-gray-200 focus:outline-none focus:border-indigo-500 mb-4"/>
+
+  <button id="decodeBtn" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 px-4 rounded-lg text-sm transition-all shadow-lg">
+    Restore File from Universe 
+  </button>
+
+  <div id="decodeResult" class="hidden mt-4 p-4 bg-gray-900 rounded-lg text-xs font-mono space-y-2 border border-gray-800">
+    <p class="text-emerald-400 font-bold">🎉 File Recovered!</p>
+    <p>Recovered SHA-256: <span id="recoHash" class="text-indigo-300 break-all"></span></p>
+    <p>File Name: <span id="recoName" class="text-gray-300"></span></p>
+    <a id="downloadFile" class="inline-block mt-2 bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-2 px-4 rounded text-center w-full text-xs">Save Restored File</a>
+ </div>
+ </section>
+ </main>
+
+ <script>
+  const MAGIC = [87, 83, 84, 82];
+  async function getSHA256(buffer) {
+    const hashBuffer = await crypto.subtle.digest('SHA-256', buffer);
+    return Array.from(new Uint8Array(hashBuffer)).map(b => b.toString(16).padStart(2, '0')).join('');
+
+  }
+
+  async function deriveKey(password, salt) {
+    const enc = new TextEncoder()
+    const keyMaterial = await crypto.subtle.importKey(
+      "raw", enc.encode(password), {name: "PBKDF2" }, false, ["deriveKey"]
+    );
+    return crypto.subtle.deriveKey(
+      {name: "PBKDF2", salt: salt, iterations: 100000, hash: "SHA-256"},
+      keyMaterial,
+      {name: "AES-GCM", length:256},
+      false,
+      ["encrypt", "decrypt"]
+
+    );
+    }
+
+    async function encryptData(dataBytes, password) {
+      const salt= crypto.getRandomValues(new Uint8Array(16));
+      const iv = crypto.getRandomValues(new Uint8Array(12));
+      const key = await deriveKey(password, salt);
+      const encrypted = await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv}, key, dataBytes);
+
+      const combined = new Uint8Array(16+12+ encrypted.byteLength);
+      combined.set(salt,0);
+      combined.set(iv, 16);
+      combined.set(new Uint8Array(encrypted), 28);
+      return combined;
+    }
+
+    async function decryptData(encryptedCombined, password) {
+      const salt = encryptedCombined.slice(0, 16);
+      const iv = encryptedCombined.slice(16, 28);
+      const data = encryptedCombined.slice(28);
+      const key = await deriveKey(password, salt);
+      return await crypto.subtle.decrypt({name: "AES-GCM", iv:iv }, key, data);
+    }
+
+    function uint8ToBase64 (u8Arr) {
+      let CHUNK_SIZE = 0x8000;
+      let index = 0;
+      let length = u8Arr.length;
+      let result = '';
+      while (index < length) {
+        let chunk = u8Arr.subarray(index, Math.min(index + CHUNK_SIZE, length));
+        result += String.fromCharCode.apply(null, chunk);
+        index += CHUNK_SIZE;
+       }
+      return btoa(result);
+      }
+
+      function base64ToUint8(base64) {
+        let binaryString = atob(base64);
+        let len = binaryString.length;
+        let bytes = new Uint8Array(len);
+        for (let i = 0; i < len; i++) {
+          bytes[i] = binaryString.charCodeAt(i);
+        }
+        return bytes;
+      }
+
+      async function packPayload(filename, fileBytes, password) {
+        let finalBytes = fileBytes;
+        let isEncrypted = 0;
+
+        if (password && password.length > 0) {
+          finalBytes = new Uint8Array(await encryptData(fileBytes, password));
+          isEncrypted = 1;
+        }
+
+        const encoder = new TextEncoder();
+        const nameBytes = encoder.encode(filename);
+        const headerLen = 10 + nameBytes.length;
+
+        const packed = new Uint8Array(headerLen + finalBytes.length);
+        packed.set(MAGIC, 0);
+        packed[4] = isEncrypted;
+        packed[5] = nameBytes.length;
+
+        const view = new DataView(packed.buffer);
+        view.setUint32(6, finalBytes.length, false);
+
+        packed.set(nameBytes, 10);
+        packed.set(finalBytes, headerLen);
+        return packed;
+      }
+
+      async function unpackPayload(packed, password) {
+        for (let i = 0; i < 4; i++) {
+          if (packed[i] !== MAGIC[i]) throw new Error("Invalid header! Not a Cosmic Universe.");
+        }
+        const isEncrypted = packed[4];
+        const nameLen = packed[5];
+        const view = new DataView(packed.buffer);
+        const dataLen = view.getUint32(6, false);
+
+        const decoder = new TextDecoder();
+        const filename = decoder.decode(packed.slice(10, 10 + nameLen));
+        let fileBytes = packed.slice(10 + nameLen, 10 + nameLen + dataLen);
+        
+        if (fileBytes.length !== dataLen) throw new Error("Corrupted or cut-off payload.");
+        
+        if (isEncrypted ==1) {
+          if (!password) throw new Error("This universe is protected! Please enter or find the lock the universe.");
+          try {
+            const decryptedBuffer = await decryptData(fileBytes, password);
+            fileBytes = new Uint8Array(decryptedBuffer);
+          } catch (e) {
+            throw new Error("Error this is not the key to the universe!");
+
+          }
+          }
+          return {filename, fileBytes };
+        }
+
+        function generateExpandingUniverseSVG(packedBytes) {
+        const base64Payload = uint8ToBase64(packedBytes);
+        const fileSize = packedBytes.length;
+        
+        let tierName = "";
+        let planetCount = 1;
+        let hasRings = false;
+        let sunSize = 35;
+
+        if(fileSize < 5000) {
+          tierName = "🪐 Tier 1: Micro-World Universe";
+          planetCount = 1;
+          sunSize = 30;
+         }else if (fileSize < 50000) {
+          tierName = "☀️ Tier 2:Multi-Planet Solar System";
+          planetCount = 3;
+          sunSize = 45;
+          hasRings = true;
+         } else {
+          tierName = "🌌 Tier 3: Massive Cosmic Empire";
+          planetCount = 5;
+          sunSize = 60;
+          hasRings = true;
+         }
+
+         const b1 = packedBytes[0] || 42;
+         const b2 = packedBytes[1] || 128;
+         const sunHue = b1 % 360;
+
+
+         let planetsSVG =""
+         for (let p = 1; p<= planetCount; p++) {
+          const orbitRadius = 80 + (p * 55);
+          const planetAngle = (b2 + p * 70) % 360;
+          const rad = (planetAngle * Math.PI) / 180;
+          const px = 400 + orbitRadius * Math.cos(rad);
+          const py = 400 + orbitRadius * Math.sin(rad);
+          const planetHue = (sunHue + (p * 70)) % 360;
+          const planetRadius = 10+ (p * 3);
+
+          planetsSVG += `<circle cx="400" cy="400" r="${orbitRadius}" fill="none" stroke="#334155" stroke-dasharray="4 4" stroke-width="1.5" opacity="0.6"/>\n`;
+
+
+          if(hasRings && p === planetCount) {
+            planetsSVG += `<ellipse cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" rx="${planetRadius + 12}" ry="${planetRadius + 4}" fill="none" stroke="hsl(${planetHue}, 80%, 70%)" stroke-width="3" opacity="0.7" transform="rotate(30 ${px.toFixed(1)} ${py.toFixed(1)})"/>\n`;
+           }
+
+           planetsSVG += `<circle cx="${px.toFixed(1)}" cy="${py.toFixed(1)}" r="${planetRadius}" fill="hsl(${planetHue}, 90%, 55%)" stroke="#0f172a" stroke-width="2"/>\n`;
+
+
+           if (p % 2 ===0) {
+            const mx = px + planetRadius + 10;
+            const my = py- 8;
+            planetsSVG += `<circle cx="${mx.toFixed(1)}" cy="${my.toFixed(1)}" r="3" fill="#cbd5e1"/>\n`;
+
+           }
+         }
+
+         return {
+          tierName,
+          svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 800" width="800" height="800" style="background:#020617;">
+            <desc id="cosmic-payload">${base64Payload}</desc>
+
+
+            <!-- Starfield -->
+            <circle cx="120" cy="150" r="1.5" fill="#fff" opacity="0.7"/>
+            <circle cx="700" cy="100" r="2" fill="#fff" opacity="0.9"/>
+            <circle cx="650" cy="720" r="1" fill="#fff" opacity="0.5"/>
+            <circle cx="180" cy="650" r="1.5" fill="#fff" opacity="0.8"/>
+            <circle cx="400" cy="80" r="2" fill="#fff" opacity="0.6"/>
+            <circle cx="750" cy="400" r="1" fill="#fff" opacity="0.7"/>
+
+            <!-- Orbit System & Planets -->
+            ${planetsSVG}
+
+            <!-- Central Sun / Star Core -->
+            <circle cx="400" cy="400" r="${sunSize + 10}" fill="hsl(${sunHue}, 100%, 50%)" opacity="0.25"/>
+            <circle cx="400" cy="400" r="${sunSize}" fill="hsl(${sunHue}, 100%, 60%)" stroke="#ffffff" stroke-width="3"/>
+            <circle cx="400" cy="400" r="${sunSize * 0.5}" fill="#ffffff" opacity="0.9"/>
+
+          </svg>`
+        };
+      }
+
+      function extractPayloadFromSVG(svgString) {
+        const parser = new DOMParser();
+        const doc = parser.parseFromString(svgString, "image/svg+xml");
+        const descEl = doc.querySelector("#cosmic-payload");
+
+        if (!descEl || !descEl.textContent.trim()) {
+          throw new Error("No Universe was found in this image");
+
+        }
+        return base64ToUint8(descEl.textContent.trim());
+      }
+
+      document.getElementById('fileInput').onchange = () => {
+      document.getElementById('encodeResult').classList.add('hidden');
+    };
+    document.getElementById('svgInput').onchange = () => {
+      document.getElementById('decodeResult').classList.add('hidden');
+    };
+
+    document.getElementById('encodeBtn').onclick = async () => {
+      const fileInput = document.getElementById('fileInput');
+      if (!fileInput.files.length) return alert("Select a file first!");
+
+      const file = fileInput.files[0];
+      const arrayBuffer = await file.arrayBuffer();
+      const fileBytes = new Uint8Array(arrayBuffer);
+      const password = document.getElementById('encryptPassword').value;
+
+      const hash = await getSHA256(arrayBuffer);
+      document.getElementById('origHash').textContent = hash;
+
+      const packed = await packPayload(file.name, fileBytes, password);
+      const {tierName, svg} = generateExpandingUniverseSVG(packed);
+
+      document.getElementById('tierMessage').textContent = `✨ ${tierName}`;
+      document.getElementById('svgPreview').innerHTML = svg;
+
+    const svgBlob = new Blob([svg], {type: 'image/svg+xml' });
+    const svgUrl = URL.createObjectURL(svgBlob);
+    
+    const downloadLink = document.getElementById('downloadSvg');
+    downloadLink.href = svgUrl;
+    downloadLink.download = `${file.name}.universe.svg`;
+
+    document.getElementById('encodeResult').classList.remove('hidden');
+    };
+
+    document.getElementById('decodeBtn').onclick = async ()=> {
+      const svgInput = document.getElementById('svgInput');
+      if (!svgInput.files.length) return alert("Select a universe to restore!");
+
+      const file = svgInput.files[0];
+      const svgText = await file.text();
+      const password = document.getElementById('decryptPassword').value;
+
+      try {
+        const rawBytes = extractPayloadFromSVG(svgText);
+        const {filename, fileBytes } = await unpackPayload(rawBytes, password);
+        const hash = await getSHA256(fileBytes.buffer);
+        document.getElementById('recoHash').textContent = hash;
+        document.getElementById('recoName').textContent = filename;
+
+        const restoreBlob = new Blob([fileBytes]);
+        const restoredUrl = URL.createObjectURL(restoreBlob);
+
+        const downloadLink = document.getElementById('downloadFile');
+        downloadLink.href = restoredUrl;
+        downloadLink.download = filename;
+
+        document.getElementById('decodeResult').classList.remove('hidden');
+
+      }catch(err) {
+        alert("Error restoring universe: " + err.message);
+
+      }
+    }
+</script>
+
+
+ 
+
+  </main>
+
+  </body>
+  </html>
